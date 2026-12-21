@@ -1,0 +1,106 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            asset: WDX-Git-macOS.zip
+          - os: windows-latest
+            asset: WDX-Git-Windows.zip
+          - os: ubuntu-latest
+            asset: WDX-Git-Linux.tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.1"
+      - name: Install Linux runtime libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 mesa-vulkan-drivers patchelf
+      - uses: Swatinem/rust-cache@v2
+      - name: Build release binary
+        run: cargo build --release
+      - name: Install rune-cli
+        run: cargo install --git https://github.com/anomalyco/rune --rev 339037cbaac1acbd1d73ad954ddcc34a75162933 rune-cli
+      - name: Bundle desktop package
+        run: rune bundle --bin-path target/release/wdx-git-gui
+        continue-on-error: true
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -e
+          APP=$(find dist -maxdepth 2 -name "*.app" | head -1)
+          if [ -z "$APP" ]; then
+            # Fall back to a minimal bundle if rune bundle is unavailable.
+            APP="dist/WDX Git.app"
+            mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+            cp target/release/wdx-git-gui "$APP/Contents/MacOS/wdx-git-gui"
+            cp assets/icon.png "$APP/Contents/Resources/AppIcon.png"
+            cat > "$APP/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>CFBundleName</key><string>WDX Git</string>
+            <key>CFBundleDisplayName</key><string>WDX Git</string>
+            <key>CFBundleIdentifier</key><string>com.wdxtub.wdx-git-gui</string>
+            <key>CFBundleExecutable</key><string>wdx-git-gui</string>
+            <key>CFBundleIconFile</key><string>AppIcon</string>
+            <key>CFBundleShortVersionString</key><string>${GITHUB_REF_NAME#v}</string>
+            <key>CFBundleVersion</key><string>${GITHUB_REF_NAME#v}</string>
+            <key>LSMinimumSystemVersion</key><string>12.0</string>
+          </dict></plist>
+          PLIST
+          fi
+          # Ad-hoc sign so the app launches on Apple Silicon.
+          codesign --force --deep --sign - "$APP" || true
+          ditto -c -k --keepParent "$APP" "${{ matrix.asset }}"
+          ls -lh "${{ matrix.asset }}"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/wdx-git-gui.exe dist/wdx-git-gui.exe
+          Compress-Archive -Path dist/* -DestinationPath "${{ matrix.asset }}" -Force
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          mkdir -p dist
+          cp target/release/wdx-git-gui dist/
+          tar -czf "${{ matrix.asset }}" -C dist wdx-git-gui
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: ${{ matrix.asset }}
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: artifacts/*

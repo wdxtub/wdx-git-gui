@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: "1.99.1"
+          components: rustfmt, clippy
+      - name: Install Linux runtime libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon0 libxkbcommon-x11-0 libwayland-client0 mesa-vulkan-drivers xvfb
+      - uses: Swatinem/rust-cache@v2
+      - name: Backend tests
+        run: cargo test -p wdx-core
+      - name: Workspace tests
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a cargo test
+          else
+            cargo test
+          fi
+      - name: Build release binary
+        run: cargo build --release
+      - name: Install rune-cli
+        run: cargo install --git https://github.com/anomalyco/rune --rev 339037cbaac1acbd1d73ad954ddcc34a75162933 rune-cli
+      - name: Bundle desktop package
+        run: rune bundle --bin-path target/release/wdx-git-gui
+        continue-on-error: true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wdx-git-gui-${{ matrix.os }}
+          path: |
+            target/release/wdx-git-gui*
+            dist/
+          if-no-files-found: ignore

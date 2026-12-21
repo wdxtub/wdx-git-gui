@@ -1,0 +1,8 @@
+# Rune CLI / bundle configuration for WDX Git.
+[bundle]
+bin = "wdx-git-gui"
+name = "WDX Git"
+id = "com.wdxtub.wdx-git-gui"
+category = "public.app-category.developer-tools"
+icon = "assets/icon.png"
+copyright = "Copyright © 2026 WDX Git contributors"
