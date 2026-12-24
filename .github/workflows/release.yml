@@ -36,7 +36,8 @@ jobs:
       - name: Install rune-cli
         run: cargo install --git https://github.com/anomalyco/rune --rev 339037cbaac1acbd1d73ad954ddcc34a75162933 rune-cli
       - name: Bundle desktop package
-        run: rune bundle --bin-path target/release/wdx-git-gui
+        shell: bash
+        run: rune bundle --bin-path target/release/wdx-git-gui --version "${GITHUB_REF_NAME#v}"
         continue-on-error: true
 
       - name: Package (macOS)
@@ -51,7 +52,8 @@ jobs:
             mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
             cp target/release/wdx-git-gui "$APP/Contents/MacOS/wdx-git-gui"
             cp assets/icon.png "$APP/Contents/Resources/AppIcon.png"
-            cat > "$APP/Contents/Info.plist" <<'PLIST'
+            VERSION="${GITHUB_REF_NAME#v}"
+            cat > "$APP/Contents/Info.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0"><dict>
@@ -60,16 +62,19 @@ jobs:
             <key>CFBundleIdentifier</key><string>com.wdxtub.wdx-git-gui</string>
             <key>CFBundleExecutable</key><string>wdx-git-gui</string>
             <key>CFBundleIconFile</key><string>AppIcon</string>
-            <key>CFBundleShortVersionString</key><string>${GITHUB_REF_NAME#v}</string>
-            <key>CFBundleVersion</key><string>${GITHUB_REF_NAME#v}</string>
+            <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+            <key>CFBundleVersion</key><string>${VERSION}</string>
             <key>LSMinimumSystemVersion</key><string>12.0</string>
           </dict></plist>
           PLIST
           fi
           # Ad-hoc sign so the app launches on Apple Silicon.
           codesign --force --deep --sign - "$APP" || true
+          # Keep the zip for the in-app updater (it replaces the .app bundle).
           ditto -c -k --keepParent "$APP" "${{ matrix.asset }}"
-          ls -lh "${{ matrix.asset }}"
+          # Also provide a drag-to-Applications DMG for first-time installs.
+          hdiutil create -volname "WDX Git" -srcfolder "$APP" -ov -format UDZO "WDX-Git-macOS.dmg"
+          ls -lh "${{ matrix.asset }}" "WDX-Git-macOS.dmg"
 
       - name: Package (Windows)
         if: runner.os == 'Windows'
@@ -90,7 +95,9 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.asset }}
-          path: ${{ matrix.asset }}
+          path: |
+            ${{ matrix.asset }}
+            WDX-Git-macOS.dmg
 
   publish:
     needs: build

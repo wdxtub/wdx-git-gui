@@ -26,7 +26,7 @@ All features of the original `dsh-wdx-git` plugin are implemented in Rust and Ru
 
 WDX Git checks GitHub Releases for a newer version shortly after launch (toggle **Settings → About → 自动检查更新**; the check never installs without asking). On macOS, **Settings → About → 下载并安装** downloads the release zip, swaps `WDX Git.app` in place after the app quits and relaunches the new version. On other platforms the release page opens for manual download. Snapshots/tests and `WDX_NO_UPDATE_CHECK=1` skip the network check.
 
-Pushing a tag like `v0.2.0` triggers `.github/workflows/release.yml`, which builds and publishes `WDX-Git-macOS.zip`, `WDX-Git-Windows.zip` and `WDX-Git-Linux.tar.gz` as GitHub Release assets — the exact feed the in-app updater reads.
+Pushing a tag like `v0.2.0` triggers `.github/workflows/release.yml`, which builds and publishes `WDX-Git-macOS.dmg` for first-time installs, `WDX-Git-macOS.zip` for the in-app updater, `WDX-Git-Windows.zip` and `WDX-Git-Linux.tar.gz` as GitHub Release assets — the exact feed the in-app updater reads.
 
 ## Build and run
 
